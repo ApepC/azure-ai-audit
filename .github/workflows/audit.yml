@@ -1,16 +1,12 @@
-name: Azure Security Audit
+name: Azure Security Audit (manual)
 
+# Runs only when started from the Actions tab, because it needs real Azure credentials.
+# Required secrets: AZURE_CREDENTIALS, AZURE_SUBSCRIPTION_ID, and optionally ANTHROPIC_API_KEY.
 on:
-  schedule:
-    - cron: '0 8 * * 1'   # Every Monday at 8am UTC
   workflow_dispatch:
 
-env:
-  ARM_CLIENT_ID:       ${{ secrets.ARM_CLIENT_ID }}
-  ARM_CLIENT_SECRET:   ${{ secrets.ARM_CLIENT_SECRET }}
-  ARM_SUBSCRIPTION_ID: ${{ secrets.ARM_SUBSCRIPTION_ID }}
-  ARM_TENANT_ID:       ${{ secrets.ARM_TENANT_ID }}
-  ANTHROPIC_API_KEY:   ${{ secrets.ANTHROPIC_API_KEY }}
+permissions:
+  contents: read
 
 jobs:
   audit:
@@ -20,15 +16,19 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
+          cache: pip
       - name: Install dependencies
         run: pip install -r requirements.txt
-      - name: Azure Login
+      - name: Azure login
         uses: azure/login@v2
         with:
           creds: ${{ secrets.AZURE_CREDENTIALS }}
-      - name: Run Security Audit
+      - name: Run security audit
+        env:
+          AZURE_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
         run: python scripts/azure_audit.py --output audit-report.json
-      - name: Upload Report
+      - name: Upload report
         uses: actions/upload-artifact@v4
         with:
           name: audit-report-${{ github.run_number }}

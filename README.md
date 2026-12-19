@@ -1,67 +1,71 @@
-# Azure Infrastructure AI Security Auditor
+# Azure AI Security Auditor
 
-**Author: CS** | [GitHub](https://github.com/ApepC)
+[![CI](https://github.com/ApepC/azure-ai-audit/actions/workflows/ci.yml/badge.svg)](https://github.com/ApepC/azure-ai-audit/actions/workflows/ci.yml)
+![Python](https://img.shields.io/badge/Python-3.11+-3776AB?logo=python&logoColor=white)
+![Azure SDK](https://img.shields.io/badge/Azure-SDK_for_Python-0078D4?logo=microsoftazure&logoColor=white)
+![Claude](https://img.shields.io/badge/Claude-AI_remediation-D97757)
 
-![Python](https://img.shields.io/badge/Python-3.11+-3776AB?style=for-the-badge&logo=python&logoColor=white)
-![Azure](https://img.shields.io/badge/Azure-SDK-0078D4?style=for-the-badge&logo=microsoftazure&logoColor=white)
-![Anthropic](https://img.shields.io/badge/Claude-AI_Remediation-orange?style=for-the-badge)
-![GitHub Actions](https://img.shields.io/badge/GitHub_Actions-Scheduled_Audit-2088FF?style=for-the-badge&logo=githubactions)
+A Python tool that checks an Azure subscription for common security misconfigurations and
+then asks the Anthropic Claude API to write plain-English steps to fix what it found.
 
-Connects to a live Azure subscription, audits resources for security misconfigurations,
-and uses the **Anthropic Claude API** to generate plain-English AI-powered remediation advice.
+A portfolio project by [ApepC](https://github.com/ApepC).
 
 ---
 
-## What It Audits
+## What it checks
 
-| Category | Checks |
+| Area | Checks |
 |---|---|
-| **NSG Rules** | Dangerous ports (SSH/RDP/SQL/Redis/MongoDB) open to Internet |
-| **Storage Accounts** | Public blob access, HTTP allowed, TLS < 1.2, open network ACL |
-| **Key Vaults** | Soft delete disabled, legacy access policies, open network ACL |
-| **Virtual Machines** | No managed identity, Trusted Launch not configured |
-| **Governance** | Missing required tags (`environment`, `project`, `owner`, `managed_by`) |
+| **NSG rules** | SSH, RDP, SQL, PostgreSQL, MySQL, Redis or MongoDB ports open to the internet |
+| **Storage accounts** | Public blob access, HTTP allowed, TLS below 1.2, network ACL that allows all traffic |
+| **Key Vaults** | Soft delete off, legacy access policies instead of RBAC, network ACL that allows all traffic |
+| **Virtual machines** | No managed identity, Trusted Launch not configured |
+| **Governance** | Resource groups missing the tags `environment`, `project`, `owner`, `managed_by` |
+
+Each finding gets a severity (CRITICAL, HIGH, MEDIUM, LOW or PASS) and a suggested fix. The
+Claude step is optional: without an API key, or with `--no-ai`, you still get the full audit.
 
 ---
 
-## Quick Start
+## Quick start
+
+You need read access to an Azure subscription (the Reader role is enough).
 
 ```bash
-# 1. Clone
+# 1. Clone and install
 git clone https://github.com/ApepC/azure-ai-audit.git
 cd azure-ai-audit
-
-# 2. Install
 pip install -r requirements.txt
 
-# 3. Configure
+# 2. Optional: put your Anthropic API key in .env for AI remediation advice
 cp .env.example .env
-# Add ANTHROPIC_API_KEY to .env
 
-# 4. Login to Azure
+# 3. Sign in to Azure
 az login
 
-# 5. Run audit
+# 4. Run the audit
 python scripts/azure_audit.py
 
-# 6. Export JSON report
-python scripts/azure_audit.py --output report.json
-
-# 7. Skip AI advice
-python scripts/azure_audit.py --no-ai
+# Other options
+python scripts/azure_audit.py --subscription-id <SUB_ID>   # pick a subscription
+python scripts/azure_audit.py --output report.json         # also save a JSON report
+python scripts/azure_audit.py --no-ai                      # skip the Claude step
 ```
+
+The tool signs in with `DefaultAzureCredential`, so it also works with a service principal
+or managed identity.
 
 ---
 
-## Sample Output
+## What the output looks like
 
-```
+This example is illustrative, not from a real subscription.
+
+```text
 ╭──────────────────────────────────────────────────╮
-│  Azure AI Security Auditor — Author: CSolo       │
+│  Azure AI Security Auditor                       │
 │  Subscription: xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxx  │
-│  2025-06-01 14:22 UTC                            │
 ╰──────────────────────────────────────────────────╯
-
 ┌──────────┬───────┐
 │ Severity │ Count │
 ├──────────┼───────┤
@@ -72,37 +76,48 @@ python scripts/azure_audit.py --no-ai
 └──────────┴───────┘
 
 AI Remediation Advice (Claude):
-1. For the NSG exposing port 22 to the Internet: Remove the
-   allow-all inbound rule and deploy Azure Bastion for secure
-   SSH/RDP access without exposing ports publicly...
+1. For the NSG exposing port 22 to the internet: remove the allow-all inbound
+   rule and use Azure Bastion for SSH/RDP access instead...
 ```
 
 ---
 
-## CI/CD — Scheduled Weekly Audit
+## Tests and CI
 
-The included GitHub Actions workflow runs every Monday at 8am UTC,
-uploads an audit report as a pipeline artifact, and can be triggered
-manually via `workflow_dispatch`.
+`ci.yml` runs a lint check and unit tests on every push. The tests replace the Azure and
+Claude clients with fakes, so they need no Azure account, API key or network:
 
-**GitHub Secrets required:**
-`AZURE_CREDENTIALS` · `ARM_SUBSCRIPTION_ID` · `ANTHROPIC_API_KEY`
+```bash
+pip install -r requirements-dev.txt
+pytest
+```
+
+`audit.yml` runs a real audit, but only when you start it from the Actions tab. It needs the
+secrets `AZURE_CREDENTIALS` and `AZURE_SUBSCRIPTION_ID`, plus `ANTHROPIC_API_KEY` for AI
+advice, and uploads the JSON report as an artifact.
 
 ---
 
-## Project Structure
+## Project structure
 
 ```
 azure-ai-audit/
 ├── scripts/
-│   └── azure_audit.py     # Main auditor: Azure SDK + Claude AI
+│   └── azure_audit.py     # the auditor: Azure SDK checks + Claude advice
+├── tests/
+│   └── test_azure_audit.py
 ├── .github/workflows/
-│   └── audit.yml          # Scheduled weekly CI/CD audit
+│   ├── ci.yml             # lint + tests on every push
+│   └── audit.yml          # real audit, started by hand
 ├── requirements.txt
+├── requirements-dev.txt
+├── pytest.ini
 ├── .env.example
-└── README.md
+└── LICENSE
 ```
 
 ---
 
-*Built by CSolo —*
+## License
+
+[MIT](LICENSE)
